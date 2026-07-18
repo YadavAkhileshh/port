@@ -37,23 +37,68 @@ function addHoverEffect(el) {
 
 if (!isTouchDevice && cursorDot && cursorOutline) {
     window.addEventListener('mousemove', (e) => {
-        const posX = e.clientX;
-        const posY = e.clientY;
-        
-        cursorDot.style.left = `${posX}px`;
-        cursorDot.style.top = `${posY}px`;
-        
-        cursorOutline.animate({
-            left: `${posX}px`,
-            top: `${posY}px`
-        }, { duration: 500, fill: "forwards" });
+        cursorDot.style.left = `${e.clientX}px`;
+        cursorDot.style.top = `${e.clientY}px`;
+        cursorOutline.animate(
+            { left: `${e.clientX}px`, top: `${e.clientY}px` },
+            { duration: 500, fill: 'forwards' }
+        );
     });
 
-    const hoverElements = document.querySelectorAll('a, button, .tab, .project-card, .magnetic');
-    hoverElements.forEach(addHoverEffect);
+    const hoverEls = document.querySelectorAll('a, button, .tab, .project-card, .magnetic');
+    hoverEls.forEach(addHoverEffect);
 }
 
-// Projects are now loaded securely from projects.js as PROJECT_DATA
+const mouseGlow = document.querySelector('.mouse-glow');
+if (mouseGlow && !isTouchDevice) {
+    let glowX = window.innerWidth / 2;
+    let glowY = window.innerHeight / 2;
+    let currentX = glowX;
+    let currentY = glowY;
+
+    window.addEventListener('mousemove', (e) => {
+        glowX = e.clientX;
+        glowY = e.clientY;
+    });
+
+    function animateGlow() {
+        currentX += (glowX - currentX) * 0.06;
+        currentY += (glowY - currentY) * 0.06;
+        mouseGlow.style.left = `${currentX}px`;
+        mouseGlow.style.top = `${currentY}px`;
+        requestAnimationFrame(animateGlow);
+    }
+    animateGlow();
+}
+
+function initWordReveal() {
+    document.querySelectorAll('[data-word-reveal]').forEach((p) => {
+        const words = p.textContent.trim().split(/\s+/);
+        p.innerHTML = words.map(w => `<span class="word">${w}</span>`).join(' ');
+    });
+
+    const words = document.querySelectorAll('.word');
+    if (!words.length) return;
+
+    const allWords = Array.from(words);
+
+    const observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+                const start = allWords.indexOf(entry.target);
+                allWords.slice(start).forEach((w, i) => {
+                    setTimeout(() => w.classList.add('is-visible'), i * 40);
+                });
+                observer.unobserve(entry.target);
+            }
+        });
+    }, { threshold: 0.3 });
+
+    document.querySelectorAll('[data-word-reveal]').forEach((p) => {
+        const first = p.querySelector('.word');
+        if (first) observer.observe(first);
+    });
+}
 
 const aiProjectsContainer = document.getElementById('ai-projects-container');
 const webProjectsContainer = document.getElementById('web-projects-container');
@@ -67,8 +112,8 @@ function renderProjects() {
 
     PROJECT_DATA.forEach((proj) => {
         const card = document.createElement('div');
-        card.className = 'project-card';
         const linkText = proj.category === 'npm' ? 'View Package' : 'View Project';
+        card.className = 'project-card card-hidden';
         card.innerHTML = `
             <h3>${proj.title}</h3>
             <p>${proj.description}</p>
@@ -79,14 +124,11 @@ function renderProjects() {
                 </a>
             </div>
         `;
-        
-        // Add hover effects for the card and its link
-        if (typeof addHoverEffect === 'function') {
-            addHoverEffect(card);
-            const link = card.querySelector('a');
-            if (link) addHoverEffect(link);
-        }
-        
+
+        addHoverEffect(card);
+        const link = card.querySelector('a');
+        if (link) addHoverEffect(link);
+
         if (proj.category === 'ai' && aiProjectsContainer) {
             aiProjectsContainer.appendChild(card);
         } else if (proj.category === 'npm' && npmProjectsContainer) {
@@ -95,80 +137,102 @@ function renderProjects() {
             webProjectsContainer.appendChild(card);
         }
     });
+
+    initCardReveal();
+}
+
+function initCardReveal() {
+    const cards = document.querySelectorAll('.project-card.card-hidden');
+    const observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+                const siblings = Array.from(entry.target.parentElement.children);
+                const index = siblings.indexOf(entry.target);
+                setTimeout(() => {
+                    entry.target.classList.remove('card-hidden');
+                    entry.target.classList.add('card-visible');
+                }, index * 80);
+                observer.unobserve(entry.target);
+            }
+        });
+    }, { threshold: 0.1 });
+
+    cards.forEach(c => observer.observe(c));
 }
 
 tabs.forEach(tab => {
     tab.addEventListener('click', (e) => {
         tabs.forEach(t => t.classList.remove('active'));
         e.target.classList.add('active');
-        const activeCategory = e.target.getAttribute('data-target');
-        
+        const cat = e.target.getAttribute('data-target');
+
         document.querySelectorAll('.projects-grid').forEach(grid => {
             grid.classList.remove('active');
         });
-        document.getElementById(activeCategory + '-projects-container').classList.add('active');
-        if(typeof ScrollTrigger !== 'undefined') ScrollTrigger.refresh();
+        document.getElementById(cat + '-projects-container').classList.add('active');
+
+        setTimeout(initCardReveal, 50);
+        if (typeof ScrollTrigger !== 'undefined') ScrollTrigger.refresh();
     });
 });
 
-if(typeof gsap !== 'undefined') {
+if (typeof gsap !== 'undefined') {
     gsap.registerPlugin(ScrollTrigger);
 
-    document.addEventListener("DOMContentLoaded", () => {
+    document.addEventListener('DOMContentLoaded', () => {
         renderProjects();
+        initWordReveal();
 
         const tl = gsap.timeline();
-        tl.from('.hero-giant .reveal-text', { y: 150, opacity: 0, duration: 1.2, stagger: 0.15, ease: "power4.out" })
-          .from('.hero-bio', { y: 30, opacity: 0, duration: 0.8, ease: "power3.out" }, "-=0.6")
-          .from('.hero-links a', { y: 10, opacity: 0, duration: 0.6, stagger: 0.1, ease: "power2.out" }, "-=0.4")
-          .from('.marquee-container', { opacity: 0, duration: 1 }, "-=0.5");
+        tl.from('.hero-giant .reveal-text', { y: 150, opacity: 0, duration: 1.2, stagger: 0.15, ease: 'power4.out' })
+          .from('.hero-bio', { y: 30, opacity: 0, duration: 0.8, ease: 'power3.out' }, '-=0.6')
+          .from('.hero-links a', { y: 10, opacity: 0, duration: 0.6, stagger: 0.08, ease: 'power2.out' }, '-=0.4')
+          .from('.marquee-container', { opacity: 0, duration: 1 }, '-=0.5');
 
         const statusTextEl = document.querySelector('.status-text');
         const statusDotEl = document.querySelector('.status-dot');
-        
         if (statusTextEl && statusDotEl) {
-            const currentHour = new Date().getHours();
-            if (currentHour >= 3 && currentHour < 7) {
-                statusTextEl.innerText = "Sleeping (3 AM - 7 AM)";
-                statusDotEl.style.backgroundColor = "#5c7cfa";
-                statusDotEl.style.boxShadow = "0 0 8px #5c7cfa";
+            const h = new Date().getHours();
+            if (h >= 3 && h < 7) {
+                statusTextEl.innerText = 'Sleeping (3 AM - 7 AM)';
+                statusDotEl.style.backgroundColor = '#5c7cfa';
+                statusDotEl.style.boxShadow = '0 0 8px #5c7cfa';
             } else {
-                statusTextEl.innerText = "Building AI Agent";
-                statusDotEl.style.backgroundColor = "#00ff88";
-                statusDotEl.style.boxShadow = "0 0 8px #00ff88";
+                statusTextEl.innerText = 'Building AI Agent';
+                statusDotEl.style.backgroundColor = '#00ff88';
+                statusDotEl.style.boxShadow = '0 0 8px #00ff88';
             }
         }
 
         window.addEventListener('scroll', () => {
             const winScroll = document.body.scrollTop || document.documentElement.scrollTop;
             const height = document.documentElement.scrollHeight - document.documentElement.clientHeight;
-            const scrolled = (winScroll / height) * 100;
-            const progressEl = document.querySelector('.scroll-progress');
-            if (progressEl) progressEl.style.width = scrolled + "%";
+            const el = document.querySelector('.scroll-progress');
+            if (el) el.style.width = ((winScroll / height) * 100) + '%';
         });
-        
-        console.log("%c Designed & Built by Akhilesh Yadav ", "background: #030303; color: #fff; font-size: 14px; font-weight: bold; padding: 10px; border: 1px solid rgba(255,255,255,0.2);");
+
+        console.log('%c Designed & Built by Akhilesh Yadav ', 'background: #030303; color: #fff; font-size: 14px; font-weight: bold; padding: 10px; border: 1px solid rgba(255,255,255,0.2);');
 
         gsap.utils.toArray('.section-header, .creative-footer').forEach(section => {
             gsap.from(section, {
-                scrollTrigger: { trigger: section, start: "top 85%" },
-                y: 30, opacity: 0, duration: 0.8, ease: "power3.out"
+                scrollTrigger: { trigger: section, start: 'top 85%' },
+                y: 30, opacity: 0, duration: 0.8, ease: 'power3.out'
             });
         });
 
         gsap.from('.cert-item', {
-            scrollTrigger: { trigger: '.cert-list', start: "top 85%" },
-            y: 30, opacity: 0, duration: 0.8, ease: "power3.out"
+            scrollTrigger: { trigger: '.cert-list', start: 'top 85%' },
+            y: 30, opacity: 0, duration: 0.8, stagger: 0.1, ease: 'power3.out'
         });
-        
+
         lenis.on('scroll', ScrollTrigger.update);
-        gsap.ticker.add((time)=>{
-          lenis.raf(time * 1000)
-        });
+        gsap.ticker.add((time) => { lenis.raf(time * 1000); });
         gsap.ticker.lagSmoothing(0, 0);
     });
+
 } else {
-    document.addEventListener("DOMContentLoaded", () => {
+    document.addEventListener('DOMContentLoaded', () => {
         renderProjects();
+        initWordReveal();
     });
 }
